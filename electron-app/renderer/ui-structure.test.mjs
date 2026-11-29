@@ -1044,13 +1044,26 @@ test('初始化页列出 PyTorch 版和 int8 版模型，可单独下载、全�
   assert.match(settingsStore, /asrModelId:\s*normalizeAsrModelId\(settings\?\.asrModelId\)/);
   assert.match(setupStore, /models\?:\s*VoiceModelOption\[\]/);
   assert.match(setupStore, /voice-model:start-download['"],\s*\{\s*cacheDir,\s*modelId,\s*load:\s*false\s*\}/);
-  assert.match(setupPage, /downloadVoiceModelOnly\(option\.model_id/);
+  assert.match(setupPage, /downloadVoiceModelOnly\(modelId,\s*effectiveModelCacheDir\)/);
+  assert.match(setupPage, /requestDownload\(option\.model_id\)/);
   assert.match(setupPage, /handleDownloadAll/);
   assert.match(setupPage, /saveSettings\(\{\s*\.\.\.settings,\s*asrModelId:\s*modelId\s*\}\)/);
   assert.match(setupPage, /startVoiceModelDownload\(effectiveModelCacheDir,\s*modelId\)/);
   for (const key of ['setup.downloadAll', 'setup.useModel', 'setup.modelInUse', 'setup.modelDesc.sensevoice-small-int8']) {
     assert.ok(i18n.split(`'${key}'`).length - 1 === 2, `${key} 需要中英文两份文案`);
   }
+});
+
+test('初始化页模型卡片：未下载只给下载，下载后才能使用，下载好并加载才算当前使用', async () => {
+  const setupPage = await readProjectFile('src/pages/Setup.tsx');
+
+  assert.match(setupPage, /option\.active\s*&&\s*option\.cached\s*&&\s*\(option\.status\s*===\s*'ready'\s*\|\|\s*option\.status\s*===\s*'loading'\)/);
+  assert.match(setupPage, /\{!option\.cached\s*\?\s*\(\s*<Button[\s\S]*?setup\.downloadModel/);
+  assert.match(setupPage, /\{option\.cached\s*&&\s*!inUse\s*\?\s*\(\s*<Button[\s\S]*?setup\.useModel/);
+  assert.match(setupPage, /\{inUse\s*\?\s*<Chip[^>]*setup\.modelInUse/);
+  // 后端连不上时下载按钮不能置灰。
+  assert.match(setupPage, /disabled=\{optionDownloading\s*\|\|\s*\(option\.active\s*&&\s*busy\)\}/);
+  assert.match(setupPage, /disabled=\{!canDownloadAll\}/);
 });
 
 test('初始化页下载模型时显示真实百分比进度', async () => {

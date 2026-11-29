@@ -38,8 +38,8 @@ final class AppModel {
     var selection: AppPage? = .setup
     var modelStatus: VoiceModelStatus?
     var isModelActionRunning = false
-    /// 最近一次删除模型的结果提示（失败原因 / 别处还有一份），初始化页展示。
-    var modelDeleteNotice: ModelDeleteNotice?
+    /// 模型列表的操作结果提示（下载没开始、删除失败、别处还有一份），初始化页展示。
+    var modelListNotice: ModelListNotice?
     var accessibilityTrusted = Platform.isAccessibilityTrusted()
     var microphones: [Microphone] = []
     /// 语音链路（快捷键、录音、粘贴、悬浮窗口），应用启动后创建。
@@ -157,13 +157,24 @@ final class AppModel {
 
     /// 只下载、不切换当前模型。
     func downloadOnly(_ modelId: String) async {
-        modelStatus = await backend.startDownload(cacheDir: effectiveCacheDir, modelId: modelId, load: false)
+        modelListNotice = nil
+        _ = await requestDownload(modelId)
     }
 
     func downloadAll() async {
+        modelListNotice = nil
         for option in modelOptions where !option.cached && option.status != .downloading {
-            modelStatus = await backend.startDownload(cacheDir: effectiveCacheDir, modelId: option.modelId, load: false)
+            if !(await requestDownload(option.modelId)) { break }
         }
+    }
+
+    /// 返回下载请求是否送到了后端；没送到时每秒刷新会盖掉状态，所以单独留一条提示。
+    private func requestDownload(_ modelId: String) async -> Bool {
+        let status = await backend.startDownload(cacheDir: effectiveCacheDir, modelId: modelId, load: false)
+        modelStatus = status
+        guard status.status == .unavailable else { return true }
+        modelListNotice = ModelListNotice(isError: true, text: t("setup.downloadNotStarted") + status.detail)
+        return false
     }
 
     /// 切换到某个模型：先保存设置（之后的状态查询都带新模型），再让后端加载它。
@@ -174,20 +185,20 @@ final class AppModel {
         modelStatus = await backend.startDownload(cacheDir: effectiveCacheDir, modelId: modelId)
     }
 
-    /// 删除一个已下载的模型（初始化页的“删除”）。失败原因 / 别处还有一份的提示放进 `modelDeleteNotice`。
+    /// 删除一个已下载的模型（初始化页的“删除”）。失败原因 / 别处还有一份的提示放进 `modelListNotice`。
     func deleteModel(_ option: VoiceModelOption) async {
         isModelActionRunning = true
         defer { isModelActionRunning = false }
-        modelDeleteNotice = nil
+        modelListNotice = nil
         let result = await backend.deleteModel(cacheDir: effectiveCacheDir, modelId: option.modelId)
         guard result.ok else {
-            modelDeleteNotice = ModelDeleteNotice(isError: true, text: t("setup.deleteModelFailed") + result.detail)
+            modelListNotice = ModelListNotice(isError: true, text: t("setup.deleteModelFailed") + result.detail)
             return
         }
         if let status = result.status { modelStatus = status }
         if !result.externalLocations.isEmpty {
             let text = t("setup.deleteModelExternal").replacingOccurrences(of: "{paths}", with: result.externalLocations.joined(separator: "、"))
-            modelDeleteNotice = ModelDeleteNotice(isError: false, text: text)
+            modelListNotice = ModelListNotice(isError: false, text: text)
         }
     }
 
@@ -198,8 +209,8 @@ final class AppModel {
     }
 }
 
-/// 初始化页“删除模型”后的提示（失败原因，或别处还有一份、应用不会删的位置）。
-struct ModelDeleteNotice: Equatable {
+/// 初始化页模型列表的提示（下载没开始、删除失败原因，或别处还有一份、应用不会删的位置）。
+struct ModelListNotice: Equatable {
     var isError: Bool
     var text: String
 }

@@ -386,7 +386,11 @@ def build_models_status(app: FastAPI, active_state: dict) -> list[dict]:
         cached = is_model_cached(model_id)
         download_state = download_states.get(model_id) or {}
         download_busy = download_state.get("status") == "downloading"
-        if model_id == active_model_id and not download_busy:
+        # 当前模型“只下载”失败且语音服务空闲时，要保留失败原因，不能被空闲提示盖掉。
+        download_failed = (
+            download_state.get("status") == "failed" and not cached and active_state.get("status") == "idle"
+        )
+        if model_id == active_model_id and not download_busy and not download_failed:
             status = str(active_state.get("status") or "idle")
             detail = str(active_state.get("detail") or "")
             progress = normalize_download_progress(active_state)

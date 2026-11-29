@@ -230,6 +230,22 @@ class ModelApiTest(unittest.TestCase):
         self.assertEqual(int8["status"], "idle")
         self.assertIn("已下载", int8["detail"])
 
+    def test_failed_download_of_active_model_keeps_reason(self):
+        def broken_download(model_id, progress_callback=None):
+            raise RuntimeError("网络中断")
+
+        app = main.create_app(preload_model=lambda: None, exit_scheduler=lambda _code: None, download_model=broken_download)
+        with patch("main.is_model_cached", return_value=False), TestClient(app) as client:
+            client.post("/model/download", json={"model_id": SENSEVOICE_SMALL_MODEL_ID, "load": False})
+            for _ in range(50):
+                active = client.get("/model/status").json()["models"][0]
+                if active["status"] == "failed":
+                    break
+                time.sleep(0.01)
+
+        self.assertEqual(active["status"], "failed")
+        self.assertIn("网络中断", active["detail"])
+
     def test_download_with_load_switches_and_loads_requested_model(self):
         loaded = []
 

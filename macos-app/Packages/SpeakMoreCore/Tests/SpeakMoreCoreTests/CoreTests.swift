@@ -201,6 +201,21 @@ final class BackendClientTests: XCTestCase {
         XCTAssertEqual(options.map(\.modelId), ["sensevoice-small", "sensevoice-small-int8"])
         XCTAssertEqual(options.map(\.active), [false, true])
         XCTAssertTrue(options.allSatisfy { $0.sizeBytes > 0 && !$0.cached })
+        XCTAssertFalse(options.contains { $0.isInUse })
+    }
+
+    func testModelInUseRequiresDownloadedActiveModel() {
+        func inUse(active: Bool, cached: Bool, _ status: VoiceModelSetupStatus) -> Bool {
+            VoiceModelOption(modelId: "m", active: active, cached: cached, status: status).isInUse
+        }
+
+        XCTAssertTrue(inUse(active: true, cached: true, .ready))
+        XCTAssertTrue(inUse(active: true, cached: true, .loading))
+        XCTAssertFalse(inUse(active: true, cached: false, .idle))
+        XCTAssertFalse(inUse(active: true, cached: false, .downloading))
+        XCTAssertFalse(inUse(active: true, cached: true, .idle))
+        XCTAssertFalse(inUse(active: true, cached: true, .failed))
+        XCTAssertFalse(inUse(active: false, cached: true, .ready))
     }
 }
 
