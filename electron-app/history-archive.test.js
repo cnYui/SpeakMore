@@ -42,6 +42,18 @@ test('归档保留超过 200 条的记录，删除和清空同步到归档', () 
   assert.equal(repository.readHistoryStatsForDashboard().daily[DAY].durationMs, 201000);
 });
 
+test('翻译和自由提问进归档与日历，字数只算原话', () => {
+  const store = createMemoryJsonStore();
+  const repository = createHistoryRepository(store);
+  repository.upsertHistoryItem({ ...record('t', 1), mode: 'Translate', rawText: '你好', refinedText: 'こんにちは' });
+  repository.upsertHistoryItem({ ...record('q', 2), mode: 'Ask', rawText: '几点了', refinedText: '现在是晚上八点整。' });
+  const stats = repository.readHistoryStatsForDashboard();
+
+  assert.deepEqual(archived(store), ['t', 'q']);
+  assert.equal(stats.totalTextLength, 5);
+  assert.deepEqual(stats.daily[DAY], { durationMs: 2000, textLength: 5, count: 2 });
+});
+
 test('旧统计文件缺少 daily 时从历史回填且不改累计总数', () => {
   const store = createMemoryJsonStore({
     'history.json': [record('old', 1)],

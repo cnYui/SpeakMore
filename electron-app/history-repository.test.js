@@ -54,5 +54,5 @@ test('createHistoryRepository upsert 历史时同步写入列表和累计统计'
   assert.equal(item.id, 'audio-2');
   assert.equal(store.files['history.json'][0].id, 'audio-2');
   assert.equal(store.files['history-stats.json'].completedCount, 1);
-  assert.equal(repository.readHistoryStatsForDashboard().totalTextLength, 2);
+  assert.equal(repository.readHistoryStatsForDashboard().totalTextLength, 5);
 });

@@ -141,7 +141,7 @@
 - 本地设置包含 `asrDeviceMode`，只允许 `default`、`mps`、`cuda` 和 `cpu`；macOS 设置页展示 `默认 / MPS / CPU`，Windows 设置页展示 `默认 / CUDA / CPU`；打包态 Electron 启动后端时把 `mps`、`cuda`、`cpu` 分别映射为 `FUNASR_DEVICE=mps`、`FUNASR_DEVICE=cuda:0`、`FUNASR_DEVICE=cpu`；`default` 不主动启用 MPS，仍由后端默认策略优先 CUDA 后 CPU；设置保存后需要重启语音后端或应用生效，不做运行中热切换。
 - 听写历史保存由 `AppShell` 这类全局常驻层订阅语音会话完成事件，不要放在首页、历史页等可切换页面组件里。
 - 首页累计统计来自独立 `history-stats.json`，不得从最近 200 条 `history.json` 反推；历史列表裁剪不能影响累计听写时长、累计字数、平均速度和节省时间。
-- `history-archive/YYYY-MM-DD.json` 按本地日期保存全部听写正文（不受 200 条裁剪），供 `scripts/speakmore-cli.mjs` 按日导出；删除或清空历史必须同步删除归档里的文字，累计统计和 `daily` 不回退。
+- `history-archive/YYYY-MM-DD.json` 按本地日期保存全部听写正文（不受 200 条裁剪），供 `scripts/speakmore-cli.mjs` 按日导出；删除或清空历史必须同步删除归档里的文字，累计统计和 `daily` 不回退。听写、语音翻译、自由提问共用这套保存与归档；翻译和提问的字数统计只算原话（`rawText`），导出时 `text` 是原话、`result` 是译文或回答，模型调用失败也保留原话。
 - 后端 `refiner.py` 不直接读取 Electron 本地词典文件；润色所需词条由 Electron 随语音请求参数传入，且只传启用词条。
 - 大模型调用失败时，听写模式可以降级返回 ASR 原文；翻译和自由提问不能把原文伪装成成功结果，必须走错误返回。
 - 翻译失败的用户可见文案必须按翻译语义展示，不能沿用“润色失败，保留原文”这类听写兜底描述。

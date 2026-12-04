@@ -62,6 +62,7 @@ export default function History() {
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
                 <Typography sx={{ ...typo.caption, color: 'text.secondary' }}>
                   {new Date(item.createdAt).toLocaleString(language)}
+                  {item.mode === 'Translate' ? ` · ${t('toolbar.translate')}` : item.mode === 'Ask' ? ` · ${t('toolbar.ask')}` : ''}
                 </Typography>
                 <IconButton
                   size="small"
