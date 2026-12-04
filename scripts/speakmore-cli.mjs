@@ -68,18 +68,25 @@ export function loadEntries(dataDir) {
   const byId = new Map();
   for (const raw of [...archived, ...readItems(path.join(dataDir, 'history.json'))]) {
     const item = normalizeHistoryItem(raw);
-    const text = (item.refinedText || item.rawText).trim();
+    // 听写取润色后的文字；翻译和自由提问取本人说的原话，模型给的译文 / 回答放在 result。
+    const dictate = item.mode === 'Dictate';
+    const completed = item.status === 'completed';
+    const text = (dictate ? item.refinedText || item.rawText : item.rawText).trim();
+    const result = dictate || !completed ? '' : item.refinedText.trim();
     const day = localDayKey(item.createdAt);
-    if (item.status !== 'completed' || item.isTestRecord || !text || !day) continue;
+    // 翻译 / 提问即使模型调用失败，说过的原话也保留。
+    if ((dictate && !completed) || item.isTestRecord || !text || !day) continue;
     byId.set(item.id, {
       id: item.id,
       date: day,
       time: new Date(item.createdAt).toTimeString().slice(0, 8),
       createdAt: item.createdAt,
       mode: item.mode,
+      status: item.status,
       durationMs: item.durationMs,
-      textLength: item.textLength,
+      textLength: dictate ? item.textLength : text.length,
       text,
+      ...(result ? { result } : {}),
     });
   }
   return [...byId.values()].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
@@ -97,6 +104,8 @@ export function summarizeDays(entries) {
   return [...days.values()];
 }
 
+const MODE_NAMES = { Dictate: '听写', Translate: '语音翻译', Ask: '自由提问' };
+const indent = (text) => text.replace(/\r?\n/g, '\n  ');
 const seconds = (ms) => Math.round(ms / 100) / 10;
 
 export function toMarkdown(entries) {
@@ -104,7 +113,8 @@ export function toMarkdown(entries) {
     `## ${day.date}（${day.count} 条，${seconds(day.durationMs)} 秒，${day.textLength} 字）`,
     '',
     ...entries.filter((entry) => entry.date === day.date).map((entry) => (
-      `- ${entry.time}（${seconds(entry.durationMs)} 秒，${entry.mode}）${entry.text.replace(/\r?\n/g, '\n  ')}`
+      `- ${entry.time}（${seconds(entry.durationMs)} 秒，${MODE_NAMES[entry.mode]}${entry.status === 'error' ? '，失败' : ''}）${indent(entry.text)}`
+        + (entry.result ? `\n  → ${indent(entry.result)}` : '')
     )),
     '',
   ].join('\n')).join('\n');

@@ -46,6 +46,11 @@ function localDayKey(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+// 翻译和自由提问的结果是模型写的，字数只算本人说出口的原话。
+function spokenLength(item) {
+  return item.mode !== 'Dictate' && item.rawText.trim() ? countTextLength(item.rawText) : item.textLength;
+}
+
 function normalizeDaily(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return Object.fromEntries(Object.entries(value)
@@ -65,7 +70,7 @@ function addToDaily(daily, item) {
     ...daily,
     [day]: {
       durationMs: entry.durationMs + item.durationMs,
-      textLength: entry.textLength + item.textLength,
+      textLength: entry.textLength + spokenLength(item),
       count: entry.count + 1,
     },
   };
@@ -104,7 +109,7 @@ function updateHistoryStatsForItem(stats, item) {
     ...normalizedStats,
     completedCount: normalizedStats.completedCount + 1,
     totalDurationMs: normalizedStats.totalDurationMs + normalizedItem.durationMs,
-    totalTextLength: normalizedStats.totalTextLength + normalizedItem.textLength,
+    totalTextLength: normalizedStats.totalTextLength + spokenLength(normalizedItem),
     countedHistoryIds: [normalizedItem.id, ...normalizedStats.countedHistoryIds].slice(0, MAX_COUNTED_HISTORY_IDS),
     daily: addToDaily(normalizedStats.daily, normalizedItem),
   };

@@ -376,7 +376,7 @@ npm run export -- export --date today --format md
 npm run export -- export --from 2026-11-01 --to 2026-11-30 --out november.json
 ```
 
-命令只读本机数据，导出时间、文本、时长、模式和字数，日期按本机时区。需要纯净的标准输出时直接运行 `node scripts/speakmore-cli.mjs …`。数据目录默认自动选择，可用 `--data-dir` 指定。历史记录页只保留最近 200 条，归档目录 `history-archive/` 保留之后的全部听写；删除或清空历史会同时删掉归档里的文字。
+命令只读本机数据，导出时间、文本、时长、模式和字数，日期按本机时区。语音翻译和自由提问的 `text` 是你说的原话，译文或回答在 `result`。需要纯净的标准输出时直接运行 `node scripts/speakmore-cli.mjs …`。数据目录默认自动选择，可用 `--data-dir` 指定。历史记录页只保留最近 200 条，归档目录 `history-archive/` 保留之后的全部听写；删除或清空历史会同时删掉归档里的文字。
 
 ## 后端接口
 

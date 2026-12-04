@@ -40,6 +40,17 @@ test('export 按本地日期合并归档和历史，过滤失败与测试记录'
   assert.match(run(['days', '--data-dir', dir]), /2026-01-02\t1 条\t2 秒/);
 });
 
+test('翻译和自由提问导出原话与结果，失败也保留原话', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speakmore-cli-'));
+  fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify([
+    item('t', new Date(2026, 0, 3, 9), { mode: 'Translate', rawText: '你好', refinedText: 'こんにちは' }),
+    item('q', new Date(2026, 0, 3, 10), { mode: 'Ask', status: 'error', rawText: '几点了', refinedText: '' }),
+  ]));
+  const { entries } = JSON.parse(run(['export', '--date', '2026-01-03', '--data-dir', dir]));
+  assert.deepEqual(entries.map((entry) => [entry.text, entry.result, entry.textLength]), [['你好', 'こんにちは', 2], ['几点了', undefined, 3]]);
+  assert.match(run(['export', '--date', '2026-01-03', '--format', 'md', '--data-dir', dir]), /语音翻译）你好\n  → こんにちは[\s\S]*自由提问，失败）几点了/);
+});
+
 test('非法参数报错', () => {
   const dir = fixture();
   assert.throws(() => run(['export', '--date', '2026-13-01', '--data-dir', dir]), /日期无效/);
