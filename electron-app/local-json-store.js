@@ -1,3 +1,5 @@
+const path = require('path');
+
 function createLocalJsonStore({
   fs,
   localDataDir,
@@ -27,6 +29,7 @@ function createLocalJsonStore({
   function writeJsonFile(fileName, value) {
     const dir = localDataDir();
     fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(path.dirname(localDataPath(fileName)), { recursive: true });
     fs.writeFileSync(localDataPath(fileName), JSON.stringify(value, null, 2), 'utf8');
     return value;
   }
@@ -38,7 +41,7 @@ function createLocalJsonStore({
     if (!stat.isDirectory()) return stat.size;
 
     return fs.readdirSync(targetPath, { withFileTypes: true }).reduce((total, entry) => {
-      const nextPath = require('path').join(targetPath, entry.name);
+      const nextPath = path.join(targetPath, entry.name);
       if (entry.isDirectory()) return total + calculateDirectorySize(nextPath);
       return total + fs.statSync(nextPath).size;
     }, 0);

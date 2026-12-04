@@ -530,6 +530,8 @@ const mainIpcRegistry = createMainIpcRegistry({
   deleteVoiceModel,
   textObservationManager,
   upsertHistoryItem,
+  removeArchivedHistoryItem: historyRepository.removeArchivedHistoryItem,
+  clearHistoryArchive: historyRepository.clearHistoryArchive,
   writeHistoryItems,
   writeLocalSettings,
 });

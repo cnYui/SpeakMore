@@ -31,6 +31,7 @@ function createMainIpcRegistry({
   calculateDirectorySize,
   callVoiceFlowBackend,
   checkVoiceServerReady,
+  clearHistoryArchive,
   clipboard,
   createClipboardSnapshot,
   createFloatingBar,
@@ -78,6 +79,7 @@ function createMainIpcRegistry({
   readSelectionSnapshot,
   recordingsDir,
   registers = defaultRegisters,
+  removeArchivedHistoryItem,
   reloadVoiceServerConfig,
   restoreClipboardSnapshot,
   restoreMutedBackgroundSessions,
@@ -118,6 +120,8 @@ function createMainIpcRegistry({
       readHistoryStats,
       readHistoryStatsForDashboard,
       upsertHistoryItem,
+      removeArchivedHistoryItem,
+      clearHistoryArchive,
       normalizeHistoryItem,
     });
     registers.registerSettingsIpcHandlers({

@@ -34,7 +34,46 @@ function createEmptyHistoryStats() {
     totalDurationMs: 0,
     totalTextLength: 0,
     countedHistoryIds: [],
+    daily: {},
   };
+}
+
+// 按本机本地日期归日，热力图和导出用同一口径。
+function localDayKey(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (part) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function normalizeDaily(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value)
+    .filter(([day]) => /^\d{4}-\d{2}-\d{2}$/.test(day))
+    .map(([day, entry]) => [day, {
+      durationMs: Math.max(0, Number(entry?.durationMs) || 0),
+      textLength: Math.max(0, Number(entry?.textLength) || 0),
+      count: Math.max(0, Number(entry?.count) || 0),
+    }]));
+}
+
+function addToDaily(daily, item) {
+  const day = item.status === 'completed' && !item.isTestRecord ? localDayKey(item.createdAt) : '';
+  if (!day) return daily;
+  const entry = daily[day] || { durationMs: 0, textLength: 0, count: 0 };
+  return {
+    ...daily,
+    [day]: {
+      durationMs: entry.durationMs + item.durationMs,
+      textLength: entry.textLength + item.textLength,
+      count: entry.count + 1,
+    },
+  };
+}
+
+// 旧版统计文件没有按日数据时，从现存历史补一次；累计总数不动。
+function createDailyFromItems(items = []) {
+  return items.map(normalizeHistoryItem).reduce(addToDaily, {});
 }
 
 function normalizeHistoryStats(value = {}) {
@@ -50,6 +89,7 @@ function normalizeHistoryStats(value = {}) {
     totalDurationMs: Math.max(0, Number(value.totalDurationMs) || 0),
     totalTextLength: Math.max(0, Number(value.totalTextLength) || 0),
     countedHistoryIds,
+    daily: normalizeDaily(value.daily),
   };
 }
 
@@ -66,6 +106,7 @@ function updateHistoryStatsForItem(stats, item) {
     totalDurationMs: normalizedStats.totalDurationMs + normalizedItem.durationMs,
     totalTextLength: normalizedStats.totalTextLength + normalizedItem.textLength,
     countedHistoryIds: [normalizedItem.id, ...normalizedStats.countedHistoryIds].slice(0, MAX_COUNTED_HISTORY_IDS),
+    daily: addToDaily(normalizedStats.daily, normalizedItem),
   };
 }
 
@@ -88,6 +129,7 @@ function calculateHistoryStatsForDashboard(stats) {
     totalTextLength: normalizedStats.totalTextLength,
     averageCharsPerMinute,
     savedMs: Math.round(savedMinutes * 60000),
+    daily: normalizedStats.daily,
   };
 }
 
@@ -109,6 +151,8 @@ module.exports = {
   HAND_TYPED_CHARS_PER_MINUTE,
   normalizeHistoryItem,
   createEmptyHistoryStats,
+  localDayKey,
+  createDailyFromItems,
   normalizeHistoryStats,
   createHistoryStatsFromItems,
   updateHistoryStatsForItem,

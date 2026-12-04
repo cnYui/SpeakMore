@@ -21,6 +21,12 @@ export type VoiceHistoryItem = {
   textLength: number
 }
 
+export type VoiceDayStats = {
+  durationMs: number
+  textLength: number
+  count: number
+}
+
 export type VoiceStats = {
   totalCount: number
   completedCount: number
@@ -28,6 +34,8 @@ export type VoiceStats = {
   totalTextLength: number
   averageCharsPerMinute: number
   savedMs: number
+  /** 键是本机本地日期 YYYY-MM-DD */
+  daily: Record<string, VoiceDayStats>
 }
 
 export const emptyVoiceStats: VoiceStats = {
@@ -37,6 +45,7 @@ export const emptyVoiceStats: VoiceStats = {
   totalTextLength: 0,
   averageCharsPerMinute: 0,
   savedMs: 0,
+  daily: {},
 }
 
 function normalizeHistoryItem(item: VoiceHistoryItem): VoiceHistoryItem {
