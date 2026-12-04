@@ -30,6 +30,10 @@ public struct VoiceModelOption: Equatable, Identifiable, Sendable {
 
     public var id: String { modelId }
 
+    /// 只有下载好并且正在加载 / 已就绪的当前模型才算“在用”；设置里选中但还没下载或没加载的不算。
+    /// 和 Electron 版 `Setup.tsx` 的 `isModelInUse` 一致。
+    public var isInUse: Bool { active && cached && (status == .ready || status == .loading) }
+
     public init(
         modelId: String,
         repoId: String = "",

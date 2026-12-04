@@ -687,13 +687,30 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可以只下载一个，也可以全部下载后随时切换；切换后会自动加载新模型。从 PyTorch 版切到 int8 版后，重启 SpeakMore 才会释放之前占用的内存。"
+            "value": "先下载模型，再点“使用此模型”加载。可以只下载一个，也可以全部下载后随时切换。从 PyTorch 版切到 int8 版后，重启 SpeakMore 才会释放之前占用的内存。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Download one or all of them and switch at any time; the selected model is loaded automatically. After switching from the PyTorch model to int8, restart SpeakMore to free the memory it used."
+            "value": "Download a model, then choose \"Use this model\" to load it. Download one or all of them and switch at any time. After switching from the PyTorch model to int8, restart SpeakMore to free the memory it used."
+          }
+        }
+      }
+    },
+    "setup.downloadNotStarted": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载没有开始："
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download did not start: "
           }
         }
       }

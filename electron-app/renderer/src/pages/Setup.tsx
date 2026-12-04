@@ -71,6 +71,11 @@ function getModelOptionStatusKey(option: VoiceModelOption): TranslationKey {
   return option.cached ? 'setup.modelStatus.cached' : 'setup.modelNotDownloaded'
 }
 
+// 只有下载好并且正在加载 / 已就绪的当前模型才算“在用”；设置里选中但还没下载或没加载的不算。
+function isModelInUse(option: VoiceModelOption) {
+  return option.active && option.cached && (option.status === 'ready' || option.status === 'loading')
+}
+
 // 后端不可用时也要能列出模型，用共享元数据兜底。
 function getModelOptions(status: VoiceModelStatus | null, activeModelId: string): VoiceModelOption[] {
   if (status?.models?.length) return status.models
@@ -105,10 +110,11 @@ export default function Setup({ onOpenSettings }: SetupProps) {
   const [modelStatus, setModelStatus] = useState<VoiceModelStatus | null>(null)
   const [settings, setSettings] = useState<LocalSettings | null>(null)
   const [isStartingDownload, setIsStartingDownload] = useState(false)
-  // 删除模型：等待用户确认的模型、删除进行中、结果提示（失败原因 / 别处还有一份）。
+  // 删除模型：等待用户确认的模型、删除进行中。
   const [deleteTarget, setDeleteTarget] = useState<VoiceModelOption | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
-  const [deleteNotice, setDeleteNotice] = useState<{ kind: 'error' | 'info'; text: string } | null>(null)
+  // 模型列表上方的操作结果提示（下载没开始、删除失败、别处还有一份）。
+  const [listNotice, setListNotice] = useState<{ kind: 'error' | 'info'; text: string } | null>(null)
 
   const currentProvider = useMemo(() => (
     settings?.llm.providers.find((provider) => provider.id === settings.llm.providerId)
@@ -160,17 +166,26 @@ export default function Setup({ onOpenSettings }: SetupProps) {
     }
   }
 
+  // 返回下载请求是否送到了后端；没送到时每秒刷新会盖掉状态，所以单独留一条提示。
+  const requestDownload = async (modelId: string) => {
+    const nextStatus = await downloadVoiceModelOnly(modelId, effectiveModelCacheDir)
+    setModelStatus(nextStatus)
+    if (nextStatus.status !== 'unavailable') return true
+    setListNotice({ kind: 'error', text: `${t('setup.downloadNotStarted')}${nextStatus.detail}` })
+    return false
+  }
+
   const handleDownloadOnly = async (modelId: string) => {
-    setModelStatus(await downloadVoiceModelOnly(modelId, effectiveModelCacheDir))
+    setListNotice(null)
+    await requestDownload(modelId)
   }
 
   const handleDownloadAll = async () => {
-    let latest: VoiceModelStatus | null = modelStatus
+    setListNotice(null)
     for (const option of modelOptions) {
       if (option.cached || option.status === 'downloading') continue
-      latest = await downloadVoiceModelOnly(option.model_id, effectiveModelCacheDir)
+      if (!(await requestDownload(option.model_id))) break
     }
-    if (latest) setModelStatus(latest)
   }
 
   // 切换：先保存设置（之后的状态查询都带新模型），再让后端加载新模型。
@@ -190,17 +205,17 @@ export default function Setup({ onOpenSettings }: SetupProps) {
     if (!deleteTarget) return
     const target = deleteTarget
     setIsDeleting(true)
-    setDeleteNotice(null)
+    setListNotice(null)
     const result = await deleteVoiceModel(target.model_id, effectiveModelCacheDir)
     setIsDeleting(false)
     setDeleteTarget(null)
     if (!result.ok) {
-      setDeleteNotice({ kind: 'error', text: `${t('setup.deleteModelFailed')}${result.detail}` })
+      setListNotice({ kind: 'error', text: `${t('setup.deleteModelFailed')}${result.detail}` })
       return
     }
     if (result.status) setModelStatus(result.status)
     if (result.externalLocations.length > 0) {
-      setDeleteNotice({ kind: 'info', text: t('setup.deleteModelExternal').replace('{paths}', result.externalLocations.join('、')) })
+      setListNotice({ kind: 'info', text: t('setup.deleteModelExternal').replace('{paths}', result.externalLocations.join('、')) })
     }
   }
 
@@ -301,7 +316,7 @@ export default function Setup({ onOpenSettings }: SetupProps) {
             variant="contained"
             startIcon={<CloudDownloadIcon />}
             onClick={() => void handleStartDownload()}
-            disabled={busy || modelStatus?.status === 'ready'}
+            disabled={busy || modelStatus?.status === 'ready' || activeModelOption?.status === 'downloading'}
           >
             {modelActionText}
           </Button>
@@ -322,15 +337,15 @@ export default function Setup({ onOpenSettings }: SetupProps) {
             variant="outlined"
             startIcon={<DownloadIcon />}
             onClick={() => void handleDownloadAll()}
-            disabled={!canDownloadAll || modelStatus?.status === 'unavailable'}
+            disabled={!canDownloadAll}
           >
             {t('setup.downloadAll')}
           </Button>
         </Box>
         <Typography sx={{ ...typo.caption, color: 'text.secondary', mb: 1.5 }}>{t('setup.modelListHint')}</Typography>
-        {deleteNotice ? (
-          <Typography sx={{ ...typo.caption, color: deleteNotice.kind === 'error' ? 'error.main' : 'text.secondary', mb: 1.5 }}>
-            {deleteNotice.text}
+        {listNotice ? (
+          <Typography sx={{ ...typo.caption, color: listNotice.kind === 'error' ? 'error.main' : 'text.secondary', mb: 1.5 }}>
+            {listNotice.text}
           </Typography>
         ) : null}
 
@@ -339,8 +354,11 @@ export default function Setup({ onOpenSettings }: SetupProps) {
             const descriptionKey = getModelDescriptionKey(option.model_id)
             const optionDownloading = option.status === 'downloading'
             const optionHasProgress = optionDownloading && typeof option.progress_percent === 'number' && option.total_bytes > 0
+            const inUse = isModelInUse(option)
+            // 当前模型的进度 / 失败原因如果顶部已经在显示，卡片里就不重复。
+            const shownAbove = option.active && modelStatus?.status === option.status
             return (
-              <Box key={option.model_id} sx={{ ...modelCardSx, borderColor: option.active ? 'primary.main' : 'var(--glass-border)' }}>
+              <Box key={option.model_id} sx={{ ...modelCardSx, borderColor: inUse ? 'primary.main' : 'var(--glass-border)' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
                   <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
                     <Typography sx={{ ...typo.bodyMedium }}>
@@ -351,7 +369,7 @@ export default function Setup({ onOpenSettings }: SetupProps) {
                     </Typography>
                   </Box>
                   <Box sx={{ display: 'flex', gap: 0.75 }}>
-                    {option.active ? <Chip size="small" color="primary" label={t('setup.modelInUse')} /> : null}
+                    {inUse ? <Chip size="small" color="primary" label={t('setup.modelInUse')} /> : null}
                     <Chip
                       size="small"
                       variant="outlined"
@@ -363,10 +381,10 @@ export default function Setup({ onOpenSettings }: SetupProps) {
                 {descriptionKey ? (
                   <Typography sx={{ ...typo.caption, color: 'text.secondary', mt: 0.75 }}>{t(descriptionKey)}</Typography>
                 ) : null}
-                {!option.active && option.detail && option.status === 'failed' ? (
+                {!shownAbove && option.detail && option.status === 'failed' ? (
                   <Typography sx={{ ...typo.caption, color: 'error.main', mt: 0.5 }}>{option.detail}</Typography>
                 ) : null}
-                {optionDownloading && !option.active ? (
+                {optionDownloading && !shownAbove ? (
                   <Box sx={{ mt: 1 }}>
                     <LinearProgress
                       variant={optionHasProgress ? 'determinate' : 'indeterminate'}
@@ -379,44 +397,43 @@ export default function Setup({ onOpenSettings }: SetupProps) {
                     ) : null}
                   </Box>
                 ) : null}
-                {!option.active || option.cached ? (
-                  <Box sx={{ display: 'flex', gap: 1, mt: 1.25 }}>
-                    {!option.active && !option.cached ? (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<DownloadIcon />}
-                        onClick={() => void handleDownloadOnly(option.model_id)}
-                        disabled={optionDownloading || modelStatus?.status === 'unavailable'}
-                      >
-                        {t('setup.downloadModel')}
-                      </Button>
-                    ) : null}
-                    {!option.active ? (
-                      <Button
-                        size="small"
-                        variant="contained"
-                        onClick={() => void handleUseModel(option.model_id)}
-                        disabled={busy || optionDownloading || modelStatus?.status === 'unavailable'}
-                      >
-                        {t('setup.useModel')}
-                      </Button>
-                    ) : null}
-                    {option.cached ? (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        color="error"
-                        startIcon={<DeleteIcon />}
-                        onClick={() => setDeleteTarget(option)}
-                        // 下载 / 加载中不能删（后端也会拒绝），当前模型在加载时同理。
-                        disabled={optionDownloading || (option.active && busy) || isDeleting || modelStatus?.status === 'unavailable'}
-                      >
-                        {t('setup.deleteModel')}
-                      </Button>
-                    ) : null}
-                  </Box>
-                ) : null}
+                <Box sx={{ display: 'flex', gap: 1, mt: 1.25 }}>
+                  {!option.cached ? (
+                    <Button
+                      size="small"
+                      variant="contained"
+                      startIcon={<DownloadIcon />}
+                      onClick={() => void handleDownloadOnly(option.model_id)}
+                      // 后端连不上时也可以点：打包态会先拉起后端，仍连不上就在上面提示原因。
+                      disabled={optionDownloading || (option.active && busy)}
+                    >
+                      {t('setup.downloadModel')}
+                    </Button>
+                  ) : null}
+                  {option.cached && !inUse ? (
+                    <Button
+                      size="small"
+                      variant="contained"
+                      onClick={() => void handleUseModel(option.model_id)}
+                      disabled={busy || optionDownloading || modelStatus?.status === 'unavailable'}
+                    >
+                      {t('setup.useModel')}
+                    </Button>
+                  ) : null}
+                  {option.cached ? (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="error"
+                      startIcon={<DeleteIcon />}
+                      onClick={() => setDeleteTarget(option)}
+                      // 下载 / 加载中不能删（后端也会拒绝），当前模型在加载时同理。
+                      disabled={optionDownloading || (option.active && busy) || isDeleting || modelStatus?.status === 'unavailable'}
+                    >
+                      {t('setup.deleteModel')}
+                    </Button>
+                  ) : null}
+                </Box>
               </Box>
             )
           })}

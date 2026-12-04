@@ -78,7 +78,7 @@ struct SetupView: View {
                     Label(actionTitle(isReady: isReady, isDownloaded: isDownloaded), systemImage: "arrow.down.circle")
                 }
                 .buttonStyle(.glassProminent)
-                .disabled(busy || isReady || status?.status == .unavailable)
+                .disabled(busy || isReady || status?.status == .unavailable || active?.status == .downloading)
 
                 Button {
                     Task { await model.refreshModelStatus() }
@@ -131,7 +131,9 @@ struct SetupView: View {
 
         Section {
             ForEach(options) { option in
-                ModelRow(option: option, busy: busy, backendDown: backendDown)
+                // 当前模型的进度 / 失败原因如果顶部已经在显示，卡片里就不重复。
+                ModelRow(option: option, busy: busy, backendDown: backendDown,
+                         shownAbove: option.active && status?.status == option.status)
             }
         } header: {
             HStack {
@@ -143,12 +145,12 @@ struct SetupView: View {
                     Label(model.t("setup.downloadAll"), systemImage: "arrow.down.to.line")
                 }
                 .controlSize(.small)
-                .disabled(!canDownloadAll || backendDown)
+                .disabled(!canDownloadAll)
             }
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(model.t("setup.modelListHint"))
-                if let notice = model.modelDeleteNotice {
+                if let notice = model.modelListNotice {
                     Text(notice.text).foregroundStyle(notice.isError ? Color.red : Color.secondary)
                 }
             }
@@ -210,6 +212,7 @@ private struct ModelRow: View {
     let option: VoiceModelOption
     let busy: Bool
     let backendDown: Bool
+    let shownAbove: Bool
     @State private var confirmingDelete = false
 
     var body: some View {
@@ -222,17 +225,17 @@ private struct ModelRow: View {
                 Text(model.format("setup.sizeFormat", formatBytes(option.sizeBytes)))
                     .font(AppFont.caption).foregroundStyle(.secondary)
                 Spacer()
-                if option.active { StatusBadge(text: model.t("setup.modelInUse"), tint: .accentColor) }
+                if option.isInUse { StatusBadge(text: model.t("setup.modelInUse"), tint: .accentColor) }
                 StatusBadge(text: model.t(statusKey), tint: tint)
             }
 
             if let description = descriptionKey {
                 Text(model.t(description)).font(AppFont.caption).foregroundStyle(.secondary)
             }
-            if !option.active, option.status == .failed, !option.detail.isEmpty {
+            if !shownAbove, option.status == .failed, !option.detail.isEmpty {
                 Text(option.detail).font(AppFont.caption).foregroundStyle(.red)
             }
-            if downloading, !option.active {
+            if downloading, !shownAbove {
                 if let percent = option.progressPercent, option.totalBytes > 0 {
                     ProgressView(value: Double(percent), total: 100)
                     Text(model.format("setup.progressFormat", percent, formatBytes(option.downloadedBytes), formatBytes(option.totalBytes)))
@@ -242,36 +245,36 @@ private struct ModelRow: View {
                 }
             }
 
-            if !option.active || option.cached {
-                HStack {
-                    if !option.active, !option.cached {
-                        Button {
-                            Task { await model.downloadOnly(option.modelId) }
-                        } label: {
-                            Label(model.t("setup.downloadModel"), systemImage: "arrow.down.circle")
-                        }
-                        .disabled(downloading || backendDown)
+            HStack {
+                if !option.cached {
+                    Button {
+                        Task { await model.downloadOnly(option.modelId) }
+                    } label: {
+                        Label(model.t("setup.downloadModel"), systemImage: "arrow.down.circle")
                     }
-                    if !option.active {
-                        Button(model.t("setup.useModel")) {
-                            Task { await model.useModel(option.modelId) }
-                        }
-                        .buttonStyle(.glassProminent)
-                        .disabled(busy || downloading || backendDown)
-                    }
-                    if option.cached {
-                        Button(role: .destructive) {
-                            confirmingDelete = true
-                        } label: {
-                            Label(model.t("setup.deleteModel"), systemImage: "trash")
-                        }
-                        // 下载 / 加载中不能删（后端也会拒绝）；当前模型在加载时同理。
-                        .disabled(downloading || (option.active && busy) || model.isModelActionRunning || backendDown)
-                    }
+                    .buttonStyle(.glassProminent)
+                    // 后端连不上时也可以点：仍连不上就在列表提示里说明原因。
+                    .disabled(downloading || (option.active && busy))
                 }
-                .controlSize(.small)
-                .padding(.top, 2)
+                if option.cached, !option.isInUse {
+                    Button(model.t("setup.useModel")) {
+                        Task { await model.useModel(option.modelId) }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(busy || downloading || backendDown)
+                }
+                if option.cached {
+                    Button(role: .destructive) {
+                        confirmingDelete = true
+                    } label: {
+                        Label(model.t("setup.deleteModel"), systemImage: "trash")
+                    }
+                    // 下载 / 加载中不能删（后端也会拒绝）；当前模型在加载时同理。
+                    .disabled(downloading || (option.active && busy) || model.isModelActionRunning || backendDown)
+                }
             }
+            .controlSize(.small)
+            .padding(.top, 2)
         }
         .padding(.vertical, 4)
         .confirmationDialog(
