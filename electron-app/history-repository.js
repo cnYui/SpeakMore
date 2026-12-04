@@ -3,9 +3,11 @@ const {
   normalizeHistoryItem,
   normalizeHistoryStats,
   createHistoryStatsFromItems,
+  createDailyFromItems,
   calculateHistoryStatsForDashboard,
   upsertHistoryItemWithStats,
 } = require('./history-stats-store');
+const { createHistoryArchive } = require('./history-archive');
 
 function createHistoryRepository({
   readJsonFile,
@@ -30,6 +32,8 @@ function createHistoryRepository({
     return writeJsonFile(historyFileName, items.map(normalizeHistoryItem).slice(0, MAX_HISTORY_ITEMS));
   }
 
+  const archive = createHistoryArchive({ readJsonFile, writeJsonFile, readHistoryItems });
+
   function isPersistedHistoryStats(value) {
     return Boolean(value)
       && typeof value === 'object'
@@ -39,7 +43,12 @@ function createHistoryRepository({
 
   function readHistoryStats() {
     const value = readJsonFile(statsFileName, null);
-    if (isPersistedHistoryStats(value)) return normalizeHistoryStats(value);
+    if (isPersistedHistoryStats(value)) {
+      if (value.daily) return normalizeHistoryStats(value);
+      const backfilled = normalizeHistoryStats({ ...value, daily: createDailyFromItems(readHistoryItems()) });
+      writeHistoryStats(backfilled);
+      return backfilled;
+    }
 
     const migrated = createHistoryStatsFromItems(readHistoryItems());
     writeHistoryStats(migrated);
@@ -55,9 +64,11 @@ function createHistoryRepository({
   }
 
   function upsertHistoryItem(item) {
+    archive.ensureSeeded();
     const result = upsertHistoryItemWithStats(readHistoryItems(), readHistoryStats(), item);
     writeHistoryItems(result.items);
     writeHistoryStats(result.stats);
+    archive.upsert(result.items[0]);
     return result.items[0];
   }
 
@@ -68,6 +79,8 @@ function createHistoryRepository({
     writeHistoryStats,
     readHistoryStatsForDashboard,
     upsertHistoryItem,
+    removeArchivedHistoryItem: archive.remove,
+    clearHistoryArchive: archive.clear,
   };
 }
 

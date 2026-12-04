@@ -1202,7 +1202,7 @@ test('P1 设置页不再暴露悬浮条开关，界面语言由本地设置加�
 test('P1 首页四项统计来自真实历史统计，不再展示硬编码指标', async () => {
   const dashboard = await readProjectFile('src/pages/Dashboard.tsx');
   const historyStore = await readProjectFile('src/services/historyStore.ts');
-  const personalizationStore = await readProjectFile('src/services/dashboardPersonalization.ts');
+  const heatmap = await readProjectFile('src/components/DictationHeatmap.tsx');
   const i18n = await readProjectFile('src/i18n.tsx');
 
   assert.match(historyStore, /HAND_TYPED_CHARS_PER_MINUTE\s*=\s*60/);
@@ -1214,28 +1214,18 @@ test('P1 首页四项统计来自真实历史统计，不再展示硬编码指�
   assert.match(dashboard, /stats\.totalTextLength/);
   assert.match(dashboard, /stats\.savedMs/);
   assert.match(dashboard, /stats\.averageCharsPerMinute/);
-  assert.match(dashboard, /calculateDashboardPersonalization/);
-  assert.match(dashboard, /listDictionaryEntries/);
-  assert.match(dashboard, /subscribeDictionaryChanges/);
-  assert.match(dashboard, /entry\.status\s*===\s*['"]active['"]/);
-  assert.match(dashboard, /\$\{personalization\}%/);
-  assert.match(dashboard, /PERSONALIZATION_BLUE/);
-  assert.match(personalizationStore, /durationMinutes:\s*60000/);
-  assert.match(personalizationStore, /textLength:\s*10000000/);
-  assert.match(personalizationStore, /dictionaryCount:\s*2000/);
-  assert.match(personalizationStore, /Math\.pow\(ratio,\s*0\.55\)/);
+  assert.match(dashboard, /<DictationHeatmap daily=\{stats\.daily\}/);
+  assert.doesNotMatch(dashboard, /[Pp]ersonalization/);
+  assert.doesNotMatch(i18n, /dashboard\.personalization/);
+  assert.match(heatmap, /buildHeatmapWeeks/);
   assert.match(dashboard, /t\(['"]dashboard\.stats\.totalDuration['"]\)/);
   assert.match(dashboard, /t\(['"]dashboard\.stats\.totalTextLength['"]\)/);
   assert.match(dashboard, /t\(['"]dashboard\.stats\.savedTime['"]\)/);
   assert.match(dashboard, /t\(['"]dashboard\.stats\.averageSpeed['"]\)/);
-  assert.match(dashboard, /t\(['"]dashboard\.personalization\.label['"]\)/);
   assert.match(i18n, /['"]dashboard\.stats\.totalDuration['"]:\s*['"]总听写时长['"]/);
   assert.match(i18n, /['"]dashboard\.stats\.totalTextLength['"]:\s*['"]累计听写字数['"]/);
   assert.match(i18n, /['"]dashboard\.stats\.savedTime['"]:\s*['"]节省时间['"]/);
   assert.match(i18n, /['"]dashboard\.stats\.averageSpeed['"]:\s*['"]平均速度['"]/);
-  assert.match(i18n, /['"]dashboard\.personalization\.label['"]:\s*['"]整体个性化['"]/);
-  assert.doesNotMatch(dashboard, /dashboard\.personalization\.value/);
-  assert.doesNotMatch(i18n, /dashboard\.personalization\.value/);
   assert.doesNotMatch(dashboard, /23\.4%/);
   assert.doesNotMatch(dashboard, /conic-gradient\(#44bedf 0% 23\.4%/);
 });
@@ -1367,7 +1357,7 @@ test('主页面一级标题复用设置页的左上基准和字号', async () =>
   }
 });
 
-test('除首页个性化进度和悬浮粒子外主前端页面不使用蓝色状态色', async () => {
+test('除首页听写日历和悬浮粒子外主前端页面不使用蓝色状态色', async () => {
   const files = [
     'src/theme.ts',
     'src/pages/History.tsx',
@@ -1386,7 +1376,6 @@ test('除首页个性化进度和悬浮粒子外主前端页面不使用蓝色�
   ];
 
   const dashboard = await readProjectFile('src/pages/Dashboard.tsx');
-  assert.match(dashboard, /PERSONALIZATION_BLUE\s*=\s*['"]#2563eb['"]/);
   assert.doesNotMatch(dashboard, /#44bedf/i);
 
   for (const file of files) {

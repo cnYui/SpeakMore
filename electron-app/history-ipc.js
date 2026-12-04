@@ -8,6 +8,8 @@ function registerHistoryIpcHandlers({
   readHistoryStats,
   readHistoryStatsForDashboard,
   upsertHistoryItem,
+  removeArchivedHistoryItem = () => {},
+  clearHistoryArchive = () => {},
   normalizeHistoryItem = (value) => value,
 } = {}) {
   if (!ipcMain || typeof ipcMain.handle !== 'function') {
@@ -52,11 +54,13 @@ function registerHistoryIpcHandlers({
   });
   ipcMain.handle('db:history-clear', () => {
     readHistoryStats();
+    clearHistoryArchive();
     writeHistoryItems([]);
     return { success: true };
   });
   ipcMain.handle('db:history-delete', (_, id) => {
     readHistoryStats();
+    removeArchivedHistoryItem(id);
     writeHistoryItems(readHistoryItems().filter((historyItem) => historyItem.id !== id));
     return { success: true };
   });
